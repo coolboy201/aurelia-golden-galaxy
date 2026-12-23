@@ -14,7 +14,7 @@
 <div id="blessing"></div><div id="status">正在点亮 300,000 颗星辰…</div><div id="error"></div>
 <video id="video" playsinline muted></video>
 <aside id="panel"><h3>✦ 星河控制台</h3><div class="grid">
-<button id="tree">✊ 粒子聚合</button><button id="scatter">🖐 星河散开</button><button id="fire">✦ 粒子烟花</button><button id="heart">♡ 爱心祝福</button><button id="camera">双手手势</button><button id="film">电影模式</button><button id="portrait">竖屏 9:16</button><button id="record">录制视频</button></div>
+<button id="tree">✊ 粒子聚合</button><button id="scatter">🖐 星河散开</button><button id="fire">✦ 粒子烟花</button><button id="heart">♡ 爱心祝福</button><button id="camera" type="button" onclick="window.aureliaCameraFallback()">双手手势</button><button id="film">电影模式</button><button id="portrait">竖屏 9:16</button><button id="record">录制视频</button></div>
 <label>照片回忆<input id="upload" type="file" accept="image/*" multiple></label>
 <label>专属祝福<input id="wish" type="text" value="愿你的每一个愿望，都在星河中闪耀"></label>
 <label>粒子数量<select id="quality"><option>300000</option><option>200000</option><option>100000</option><option>50000</option></select></label>
@@ -24,7 +24,16 @@
 <small>握拳聚合 · 张掌散开 · 捏合选照片 · 双手拉伸缩放 · 双手上挥烟花</small></aside>
 <button id="toggle">隐藏 / 显示设置</button>
 <script>
-(()=>{const b=document.getElementById('camera'),s=document.getElementById('status'),v=document.getElementById('video');if(!b)return;b.addEventListener('click',async()=>{if(b.dataset.handlerReady==='1')return;s.textContent='正在直接请求摄像头权限…';if(!navigator.mediaDevices?.getUserMedia){s.textContent='浏览器未提供摄像头 API。请确认使用 HTTPS，并检查 Edge 摄像头权限。';return}try{const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user'},audio:false});window.__aureliaFallbackStream=stream;v.srcObject=stream;v.style.display='block';await v.play();s.textContent='摄像头已授权，但网页主模块未完成初始化。请刷新页面；如果仍出现此提示，请把它截图发给我。'}catch(e){s.textContent='摄像头请求失败：'+e.name+' · '+e.message;}});})();
+window.aureliaCameraFallback=async function(){
+ const s=document.getElementById('status'),v=document.getElementById('video'),b=document.getElementById('camera');
+ s.textContent='按钮已触发：正在请求摄像头权限…';
+ if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){s.textContent='当前页面未获得摄像头 API。请确认网址为 HTTPS，并检查 Edge 网站权限。';return;}
+ try{
+  const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:640},height:{ideal:480}},audio:false});
+  window.__aureliaFallbackStream=stream;v.srcObject=stream;v.style.display='block';await v.play();
+  s.textContent='摄像头已打开。若手势追踪未启动，请刷新页面后再点一次。';
+ }catch(e){s.textContent='摄像头请求失败：'+e.name+' — '+e.message;}
+};
 </script>
 <script type="module">
 import * as T from 'three';
