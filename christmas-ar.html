@@ -26,10 +26,39 @@ const star=new THREE.Mesh(new THREE.OctahedronGeometry(.32,1),new THREE.MeshBasi
 const floorGlow=new THREE.Mesh(new THREE.CircleGeometry(1.9,64),new THREE.MeshBasicMaterial({color:0xffbf59,transparent:true,opacity:.12,side:THREE.DoubleSide}));floorGlow.rotation.x=-Math.PI/2;floorGlow.position.y=.04;tree.add(floorGlow);
 let scattered=false,rotationOn=true,handX=0,handY=0,drag=false,prev=null,stream=null,hands=null,processing=false,lastGesture='',gestureStable=0,pinchWas=false;
 function setScatter(v){scattered=v;status.textContent=v?'粒子已绽放 · 张开手掌可触发':'圣诞树已聚合 · 握拳可重新聚合';}
-document.querySelector('#burst').onclick=()=>setScatter(true);document.querySelector('#reset').onclick=()=>setScatter(false);document.querySelector('#hide').onclick=()=>document.querySelector('.panel').classList.toggle('hidden');
+document.querySelector('#burst').onclick=()=>setScatter(true);document.querySelector('#reset').onclick=()=>setScatter(false);document.querySelector('#hide').onclick=function(){document.body.append(this);this.style.cssText='position:fixed;right:14px;bottom:14px;width:auto;z-index:99';this.textContent=document.querySelector('.panel').classList.toggle('hidden')?'显示控制台':'隐藏控制台'};
 canvas.addEventListener('pointerdown',e=>{drag=true;prev={x:e.clientX,y:e.clientY};canvas.setPointerCapture(e.pointerId)});canvas.addEventListener('pointermove',e=>{if(!drag)return;tree.position.x+=(e.clientX-prev.x)/innerWidth*7;tree.position.y-=(e.clientY-prev.y)/innerHeight*7;prev={x:e.clientX,y:e.clientY}});canvas.addEventListener('pointerup',()=>drag=false);
 function dist(a,b){return Math.hypot(a.x-b.x,a.y-b.y)}
-async function enableCamera(){try{start.disabled=true;status.textContent='正在请求摄像头权限…';stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:1280},height:{ideal:720}},audio:false});video.srcObject=stream;await video.play();if(typeof window.Hands!=='function')throw Error('手势识别脚本未加载，请检查网络连接。');hands=new window.Hands({locateFile:f=>'https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/'+f});hands.setOptions({maxNumHands:2,modelComplexity:1,minDetectionConfidence:.65,minTrackingConfidence:.6});hands.onResults(r=>{const list=r.multiHandLandmarks||[];if(!list.length)return;const p=list[0],palm=dist(p[0],p[9])||.1;const extended=[8,12,16,20].filter(i=>dist(p[i],p[0])>dist(p[i-2],p[0])*1.15).length;const pinch=dist(p[4],p[8])/palm<.28;const gesture=pinch?'捏合':extended>=3?'张掌':'握拳';if(gesture===lastGesture)gestureStable++;else{lastGesture=gesture;gestureStable=0;}if(gestureStable>4){if(gesture==='张掌')setScatter(true);if(gesture==='握拳')setScatter(false);if(pinch&&!pinchWas)rotationOn=!rotationOn;pinchWas=pinch;}handX=(.5-p[8].x)*7;handY=(.5-p[8].y)*4.2;tree.position.x+=(handX-tree.position.x)*.12;tree.position.y+=(-2.55+handY-tree.position.y)*.12;status.textContent='手势识别中 · '+gesture+' · '+list.length+' 只手';});await hands.initialize();status.textContent='摄像头已开启 · 请把手放入画面';start.textContent='关闭摄像头';start.disabled=false;start.onclick=()=>{stream?.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null;hands?.close();hands=null;start.textContent='重新开启摄像头';start.onclick=enableCamera;status.textContent='摄像头已关闭';};}catch(e){stream?.getTracks().forEach(t=>t.stop());stream=null;start.disabled=false;status.textContent='启动失败：'+(e.message||e.name);}}
+function runHands(model,current,label,consume){
+ const frame=document.createElement('canvas'),ctx=frame.getContext('2d');
+ let count=0,failures=0,last=0;
+ const show=msg=>{if(current())label.textContent=msg};
+ model.onResults(result=>{
+   if(!current())return;
+   const list=result.multiHandLandmarks||[];
+   count++;
+   if(!list.length)show('已检测 '+count+' 帧 · 未发现手，请让手腕和指尖都入镜');
+   consume(list);
+ });
+ async function step(){
+   if(!current())return;
+   if(video.readyState<2||!video.videoWidth){show('等待摄像头画面…');setTimeout(step,150);return}
+   const w=Math.min(640,video.videoWidth),h=Math.round(w*video.videoHeight/video.videoWidth);
+   if(frame.width!==w||frame.height!==h){frame.width=w;frame.height=h}
+   const watch=setTimeout(()=>show('识别等待超时 · 请关闭摄像头后重试'),8000);
+   try{
+     ctx.drawImage(video,0,0,w,h);
+     last=count;
+     await model.send({image:frame});
+     if(last===count)show('模型暂未返回识别结果');
+     failures=0;
+   }catch(e){failures++;show('识别失败 · '+(e?.message||String(e))+' · 请关闭摄像头后重试');console.error(e)}
+   finally{clearTimeout(watch)}
+   if(current()&&failures<3)setTimeout(step,failures?600:65);
+ }
+ step();
+}
+async function enableCamera(){try{start.disabled=true;status.textContent='正在请求摄像头权限…';stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:1280},height:{ideal:720}},audio:false});video.srcObject=stream;await video.play();if(typeof window.Hands!=='function')throw Error('手势识别脚本未加载，请检查网络连接。');hands=new window.Hands({locateFile:f=>'https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/'+f});hands.setOptions({maxNumHands:2,modelComplexity:1,minDetectionConfidence:.45,minTrackingConfidence:.45});const active=hands;await active.initialize();runHands(active,()=>hands===active,status,list=>{if(!list.length){gestureStable=0;pinchWas=false;return}const p=list[0],palm=dist(p[0],p[9])||.1;const extended=[8,12,16,20].filter(i=>dist(p[i],p[0])>dist(p[i-2],p[0])*1.15).length;const pinch=extended>=1&&dist(p[4],p[8])/palm<.28;const gesture=pinch?'捏合':extended>=3?'张掌':'握拳';if(gesture===lastGesture)gestureStable++;else{lastGesture=gesture;gestureStable=0;}if(gestureStable>=1){if(gesture==='张掌')setScatter(true);if(gesture==='握拳')setScatter(false);if(pinch&&!pinchWas)rotationOn=!rotationOn;pinchWas=pinch;}handX=(.5-p[8].x)*7;handY=(.5-p[8].y)*4.2;tree.position.x+=(handX-tree.position.x)*.12;tree.position.y+=(-2.55+handY-tree.position.y)*.12;status.textContent='手势识别中 · '+gesture+' · '+list.length+' 只手';});status.textContent='摄像头已开启 · 请把手放入画面';start.textContent='关闭摄像头';start.disabled=false;start.onclick=()=>{stream?.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null;hands?.close();hands=null;start.textContent='重新开启摄像头';start.onclick=enableCamera;status.textContent='摄像头已关闭';};}catch(e){stream?.getTracks().forEach(t=>t.stop());stream=null;start.disabled=false;status.textContent='启动失败：'+(e.message||e.name);}}
 start.onclick=enableCamera;
 const clock=new THREE.Clock();function animate(){requestAnimationFrame(animate);const t=clock.getElapsedTime(),p=geo.attributes.position.array;for(let i=0;i<COUNT;i++){const k=i*3;const dest=scattered?scatter:targets;const speed=scattered?.045:.075;p[k]+=(dest[k]-p[k])*speed;p[k+1]+=(dest[k+1]-p[k+1])*speed;p[k+2]+=(dest[k+2]-p[k+2])*speed;}geo.attributes.position.needsUpdate=true;if(rotationOn)tree.rotation.y=Math.sin(t*.25)*.12;star.rotation.y=t*.8;star.scale.setScalar(1+Math.sin(t*3)*.08);garland.material.opacity=.7+Math.sin(t*2)*.2;renderer.render(scene,camera);}animate();
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
