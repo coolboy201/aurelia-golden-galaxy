@@ -14,16 +14,37 @@
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 const video=document.querySelector('#cameraFeed'),canvas=document.querySelector('#fx'),status=document.querySelector('#status'),start=document.querySelector('#start');
 const renderer=new THREE.WebGLRenderer({canvas,alpha:true,antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(innerWidth,innerHeight);renderer.setClearColor(0x000000,0);
-const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(38,innerWidth/innerHeight,.1,100);camera.position.set(0,2.1,13);
+const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(38,innerWidth/innerHeight,.1,100);camera.position.set(0,.25,13);
 scene.add(new THREE.AmbientLight(0xffffff,1.8));const key=new THREE.PointLight(0xffd58a,80,30);key.position.set(0,5,5);scene.add(key);
 const tree=new THREE.Group();scene.add(tree);tree.position.set(0,-2.55,0);
-const COUNT=24000,positions=new Float32Array(COUNT*3),targets=new Float32Array(COUNT*3),colors=new Float32Array(COUNT*3),scatter=new Float32Array(COUNT*3);
-for(let i=0;i<COUNT;i++){const t=Math.random(),a=Math.random()*Math.PI*2,r=(1-t)*1.9, y=t*5.2;const x=Math.cos(a)*r,z=Math.sin(a)*r;targets[i*3]=x;targets[i*3+1]=y;targets[i*3+2]=z;positions[i*3]=x;positions[i*3+1]=y;positions[i*3+2]=z;const gold=Math.random();colors[i*3]=1;colors[i*3+1]=.55+gold*.4;colors[i*3+2]=.15+gold*.65;scatter[i*3]=(Math.random()-.5)*13;scatter[i*3+1]=(Math.random()-.5)*9+2;scatter[i*3+2]=(Math.random()-.5)*8;}
-const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(positions,3));geo.setAttribute('color',new THREE.BufferAttribute(colors,3));const pts=new THREE.Points(geo,new THREE.PointsMaterial({size:.045,vertexColors:true,transparent:true,opacity:.95,blending:THREE.AdditiveBlending,depthWrite:false}));tree.add(pts);
+function bough(){
+ const R=Math.random,t=1-Math.sqrt(R()),layer=Math.floor(t*13),f=layer/13,
+ n=17-layer,branch=Math.floor(R()*n),a=branch*6.283185/n+layer*2.4,
+ u=.13+.87*Math.sqrt(R()),side=R()<.5?-1:1,
+ twig=Math.floor(u*16)/16,leaf=R(),span=(1-f),
+ radius=span*(.91+.09*Math.sin(branch*34+layer))*(twig+.135*leaf),
+ offset=side*leaf*(1-twig)*(.24+f*.23)*span+(R()-.5)*.027,
+ y=f+(.118-.116*twig+.033*leaf+.014*Math.sin(branch*13+layer)+.024*(R()-.5))*(1-.47*f);
+ return [Math.cos(a)*radius-Math.sin(a)*offset,Math.min(1,y),Math.sin(a)*radius+Math.cos(a)*offset]
+}
+function roundMap(lib){
+ const c=document.createElement('canvas');c.width=c.height=64;
+ const g=c.getContext('2d'),grad=g.createRadialGradient(32,32,0,32,32,32);
+ for(const [r,v] of [[0,1],[.32,.93],[.58,.52],[.82,.1],[1,0]])grad.addColorStop(r,'rgba(255,255,255,'+v+')');
+ g.fillStyle=grad;g.fillRect(0,0,64,64);return new lib.CanvasTexture(c)
+}
+function crown(lib,r){
+ const shape=new lib.Shape();
+ for(let i=0;i<10;i++){const a=i*Math.PI/5,d=r*(i%2?.44:1);shape[i?'lineTo':'moveTo'](Math.sin(a)*d,Math.cos(a)*d)}
+ shape.closePath();return new lib.ExtrudeGeometry(shape,{depth:.06,bevelThickness:.035,bevelSize:.022,bevelSegments:4})
+}
+const disc=roundMap(THREE);const COUNT=24000,positions=new Float32Array(COUNT*3),targets=new Float32Array(COUNT*3),colors=new Float32Array(COUNT*3),scatter=new Float32Array(COUNT*3);
+for(let i=0;i<COUNT;i++){const [bx,by,bz]=bough(),x=bx*2.06,y=by*5.2,z=bz*2.06;targets[i*3]=x;targets[i*3+1]=y;targets[i*3+2]=z;positions[i*3]=x;positions[i*3+1]=y;positions[i*3+2]=z;const gold=Math.random();colors[i*3]=1;colors[i*3+1]=.55+gold*.4;colors[i*3+2]=.15+gold*.65;scatter[i*3]=(Math.random()-.5)*13;scatter[i*3+1]=(Math.random()-.5)*9+2;scatter[i*3+2]=(Math.random()-.5)*8;}
+const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(positions,3));geo.setAttribute('color',new THREE.BufferAttribute(colors,3));const pts=new THREE.Points(geo,new THREE.PointsMaterial({map:disc,size:.088,vertexColors:true,transparent:true,opacity:.52,blending:THREE.AdditiveBlending,depthWrite:false}));tree.add(pts);
 const ornaments=new THREE.Group();tree.add(ornaments);for(let i=0;i<34;i++){const t=.12+Math.random()*.78,a=i*2.4,r=(1-t)*1.93+.04;const m=new THREE.Mesh(new THREE.SphereGeometry(.075+Math.random()*.035,12,12),new THREE.MeshStandardMaterial({color:[0xc92324,0xffd47a,0xe9e5d6][i%3],metalness:.72,roughness:.22,emissive:[0x4d0505,0x4b2b00,0x292929][i%3],emissiveIntensity:.6}));m.position.set(Math.cos(a)*r,t*5.15,Math.sin(a)*r);ornaments.add(m);}
-const garlandPts=[];for(let i=0;i<=500;i++){const t=i/500,y=.25+t*4.75,a=t*Math.PI*2*5.2,r=(1-t)*1.98+.04;garlandPts.push(new THREE.Vector3(Math.cos(a)*r,y,Math.sin(a)*r));}const garland=new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(garlandPts),500,.025,6,false),new THREE.MeshBasicMaterial({color:0xffd27a}));tree.add(garland);
-const star=new THREE.Mesh(new THREE.OctahedronGeometry(.32,1),new THREE.MeshBasicMaterial({color:0xfff0b3}));star.position.y=5.55;tree.add(star);const starGlow=new THREE.PointLight(0xffd47b,22,5);starGlow.position.set(0,5.6,0);tree.add(starGlow);
-const floorGlow=new THREE.Mesh(new THREE.CircleGeometry(1.9,64),new THREE.MeshBasicMaterial({color:0xffbf59,transparent:true,opacity:.12,side:THREE.DoubleSide}));floorGlow.rotation.x=-Math.PI/2;floorGlow.position.y=.04;tree.add(floorGlow);
+const garlandPts=[];for(let i=0;i<=500;i++){const t=i/500,y=.25+t*4.75,a=t*Math.PI*2*5.2,r=(1-t)*1.98+.04;garlandPts.push(new THREE.Vector3(Math.cos(a)*r,y,Math.sin(a)*r));}const garland=new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(garlandPts),500,.014,6,false),new THREE.MeshBasicMaterial({color:0xffd27a}));tree.add(garland);
+const star=new THREE.Mesh(crown(THREE,.35),new THREE.MeshBasicMaterial({color:0xfff0b3}));star.position.y=5.38;tree.add(star);const starGlow=new THREE.PointLight(0xffd47b,22,5);starGlow.position.set(0,5.6,0);tree.add(starGlow);
+const floorGlow=new THREE.Mesh(new THREE.CircleGeometry(1.9,64),new THREE.MeshBasicMaterial({color:0xffbf59,map:disc,transparent:true,opacity:.12,side:THREE.DoubleSide}));floorGlow.rotation.x=-Math.PI/2;floorGlow.position.y=.04;tree.add(floorGlow);
 let scattered=false,rotationOn=true,handX=0,handY=0,drag=false,prev=null,stream=null,hands=null,processing=false,lastGesture='',gestureStable=0,pinchWas=false;
 function setScatter(v){scattered=v;status.textContent=v?'粒子已绽放 · 张开手掌可触发':'圣诞树已聚合 · 握拳可重新聚合';}
 document.querySelector('#burst').onclick=()=>setScatter(true);document.querySelector('#reset').onclick=()=>setScatter(false);document.querySelector('#hide').onclick=function(){document.body.append(this);this.style.cssText='position:fixed;right:14px;bottom:14px;width:auto;z-index:99';this.textContent=document.querySelector('.panel').classList.toggle('hidden')?'显示控制台':'隐藏控制台'};
@@ -31,7 +52,7 @@ canvas.addEventListener('pointerdown',e=>{drag=true;prev={x:e.clientX,y:e.client
 function dist(a,b){return Math.hypot(a.x-b.x,a.y-b.y)}
 function runHands(model,current,label,consume){
  const frame=document.createElement('canvas'),ctx=frame.getContext('2d');
- let count=0,failures=0,last=0;
+ let stamp=-1,count=0,failures=0,last=0;
  const show=msg=>{if(current())label.textContent=msg};
  model.onResults(result=>{
    if(!current())return;
@@ -43,7 +64,7 @@ function runHands(model,current,label,consume){
  async function step(){
    if(!current())return;
    if(video.readyState<2||!video.videoWidth){show('等待摄像头画面…');setTimeout(step,150);return}
-   const w=Math.min(640,video.videoWidth),h=Math.round(w*video.videoHeight/video.videoWidth);
+   if(video.currentTime===stamp){requestAnimationFrame(step);return}stamp=video.currentTime;const w=Math.min(480,video.videoWidth),h=Math.round(w*video.videoHeight/video.videoWidth);
    if(frame.width!==w||frame.height!==h){frame.width=w;frame.height=h}
    const watch=setTimeout(()=>show('识别等待超时 · 请关闭摄像头后重试'),8000);
    try{
@@ -54,12 +75,12 @@ function runHands(model,current,label,consume){
      failures=0;
    }catch(e){failures++;show('识别失败 · '+(e?.message||String(e))+' · 请关闭摄像头后重试');console.error(e)}
    finally{clearTimeout(watch)}
-   if(current()&&failures<3)setTimeout(step,failures?600:65);
+   if(current()&&failures<3){if(failures)setTimeout(step,600);else requestAnimationFrame(step)}
  }
  step();
 }
-async function enableCamera(){try{start.disabled=true;status.textContent='正在请求摄像头权限…';stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:1280},height:{ideal:720}},audio:false});video.srcObject=stream;await video.play();if(typeof window.Hands!=='function')throw Error('手势识别脚本未加载，请检查网络连接。');hands=new window.Hands({locateFile:f=>'https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/'+f});hands.setOptions({maxNumHands:2,modelComplexity:1,minDetectionConfidence:.45,minTrackingConfidence:.45});const active=hands;await active.initialize();runHands(active,()=>hands===active,status,list=>{if(!list.length){gestureStable=0;pinchWas=false;return}const p=list[0],palm=dist(p[0],p[9])||.1;const extended=[8,12,16,20].filter(i=>dist(p[i],p[0])>dist(p[i-2],p[0])*1.15).length;const pinch=extended>=1&&dist(p[4],p[8])/palm<.28;const gesture=pinch?'捏合':extended>=3?'张掌':'握拳';if(gesture===lastGesture)gestureStable++;else{lastGesture=gesture;gestureStable=0;}if(gestureStable>=1){if(gesture==='张掌')setScatter(true);if(gesture==='握拳')setScatter(false);if(pinch&&!pinchWas)rotationOn=!rotationOn;pinchWas=pinch;}handX=(.5-p[8].x)*7;handY=(.5-p[8].y)*4.2;tree.position.x+=(handX-tree.position.x)*.12;tree.position.y+=(-2.55+handY-tree.position.y)*.12;status.textContent='手势识别中 · '+gesture+' · '+list.length+' 只手';});status.textContent='摄像头已开启 · 请把手放入画面';start.textContent='关闭摄像头';start.disabled=false;start.onclick=()=>{stream?.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null;hands?.close();hands=null;start.textContent='重新开启摄像头';start.onclick=enableCamera;status.textContent='摄像头已关闭';};}catch(e){stream?.getTracks().forEach(t=>t.stop());stream=null;start.disabled=false;status.textContent='启动失败：'+(e.message||e.name);}}
+async function enableCamera(){try{start.disabled=true;status.textContent='正在请求摄像头权限…';stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:1280},height:{ideal:720}},audio:false});video.srcObject=stream;await video.play();if(typeof window.Hands!=='function')throw Error('手势识别脚本未加载，请检查网络连接。');hands=new window.Hands({locateFile:f=>'https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/'+f});hands.setOptions({maxNumHands:2,modelComplexity:0,minDetectionConfidence:.45,minTrackingConfidence:.45});const active=hands;await active.initialize();runHands(active,()=>hands===active,status,list=>{if(!list.length){gestureStable=0;pinchWas=false;return}const p=list[0],palm=dist(p[0],p[9])||.1;const extended=[8,12,16,20].filter(i=>dist(p[i],p[0])>dist(p[i-2],p[0])*1.15).length;const pinch=extended>=1&&dist(p[4],p[8])/palm<.28;const gesture=pinch?'捏合':extended>=3?'张掌':extended===0?'握拳':'指向';if(gesture===lastGesture)gestureStable++;else{lastGesture=gesture;gestureStable=0;}if(gestureStable>=1){if(gesture==='张掌')setScatter(true);if(gesture==='握拳')setScatter(false);if(pinch&&!pinchWas)rotationOn=!rotationOn;pinchWas=pinch;}handX=(.5-p[8].x)*7;handY=(.5-p[8].y)*4.2;tree.position.x+=(handX-tree.position.x)*.78;tree.position.y+=(-2.55+handY-tree.position.y)*.78;status.textContent='手势识别中 · '+gesture+' · '+list.length+' 只手';});status.textContent='摄像头已开启 · 请把手放入画面';start.textContent='关闭摄像头';start.disabled=false;start.onclick=()=>{stream?.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null;hands?.close();hands=null;start.textContent='重新开启摄像头';start.onclick=enableCamera;status.textContent='摄像头已关闭';};}catch(e){stream?.getTracks().forEach(t=>t.stop());stream=null;start.disabled=false;status.textContent='启动失败：'+(e.message||e.name);}}
 start.onclick=enableCamera;
-const clock=new THREE.Clock();function animate(){requestAnimationFrame(animate);const t=clock.getElapsedTime(),p=geo.attributes.position.array;for(let i=0;i<COUNT;i++){const k=i*3;const dest=scattered?scatter:targets;const speed=scattered?.045:.075;p[k]+=(dest[k]-p[k])*speed;p[k+1]+=(dest[k+1]-p[k+1])*speed;p[k+2]+=(dest[k+2]-p[k+2])*speed;}geo.attributes.position.needsUpdate=true;if(rotationOn)tree.rotation.y=Math.sin(t*.25)*.12;star.rotation.y=t*.8;star.scale.setScalar(1+Math.sin(t*3)*.08);garland.material.opacity=.7+Math.sin(t*2)*.2;renderer.render(scene,camera);}animate();
+const clock=new THREE.Clock();function animate(){requestAnimationFrame(animate);const t=clock.getElapsedTime(),p=geo.attributes.position.array;for(let i=0;i<COUNT;i++){const k=i*3;const dest=scattered?scatter:targets;const speed=scattered?.145:.17;p[k]+=(dest[k]-p[k])*speed;p[k+1]+=(dest[k+1]-p[k+1])*speed;p[k+2]+=(dest[k+2]-p[k+2])*speed;}geo.attributes.position.needsUpdate=true;if(rotationOn)tree.rotation.y=Math.sin(t*.25)*.12;ornaments.visible=garland.visible=star.visible=!scattered;star.rotation.y=Math.sin(t)*.22;star.scale.setScalar(1+Math.sin(t*3)*.08);garland.material.opacity=.7+Math.sin(t*2)*.2;renderer.render(scene,camera);}animate();
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
 </script></body></html>
