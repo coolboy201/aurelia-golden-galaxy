@@ -177,7 +177,7 @@ function switchCard(step){
  focusCard(cards[(Math.max(0,i)+step+cards.length)%cards.length],step)
 }
 function hit(x,y){
- if(!available())return null;
+ if(!available()||uniforms.morph.value<.87)return null;
  ray.setFromCamera(aim.set(x,y),camera);
  return ray.intersectObjects(cards,false).find(h=>h.object.visible)?.object||null
 }
@@ -194,6 +194,7 @@ renderer.domElement.addEventListener('click',e=>{
 });
 function arrange(now,dt){
  const browsing=selected&&filmStart<0;
+ const orbiting=!target&&!love&&filmStart<0;
  const h=2*Math.tan(camera.fov*Math.PI/360)/camera.zoom,w=h*camera.aspect;
  const ease=1-Math.exp(-dt*18);
  if(!browsing&&!hover&&!armed&&now>pauseUntil)orbitTime+=dt*.32;
@@ -213,6 +214,11 @@ function arrange(now,dt){
    const u=Math.max(0,(now-exit.time)/170);
    dest.set(-exit.direction*w*3*u,0,-4.5).applyQuaternion(camera.quaternion).add(camera.position);
    height=Math.min(h*.66,w*.69/ratio)*4.2*(1-u*.65)
+  }else if(orbiting){
+   const t=(i+.5)/cards.length,a=now*.000135+i*2.399963+.88;
+   const radius=(4.45-2.78*t)*Math.min(1,w*1.52);
+   dest.set(Math.sin(a)*radius,1.03+t*7.04+.18*Math.sin(a*2),Math.cos(a)*radius*.82);
+   height=Math.min(1.8,2.17/ratio,w*3.4/ratio)*Math.min(1,Math.sqrt(9/cards.length));
   }else{
    const n=cards.length,cols=Math.min(n,Math.ceil(Math.sqrt(n*Math.min(2,camera.aspect)))),rows=Math.ceil(n/cols);
    const row=Math.floor(i/cols),inRow=Math.min(cols,n-row*cols),a=orbitTime+i*2.4;
@@ -227,7 +233,7 @@ function arrange(now,dt){
   c.quaternion.copy(heading);
   const size=c.scale.y+(height-c.scale.y)*ease;
   c.scale.set(size*ratio,size,1);
-  const reveal=T.MathUtils.smoothstep(uniforms.morph.value,.24,.87);
+  const reveal=orbiting||target===1&&filmStart<0&&!love?1:T.MathUtils.smoothstep(uniforms.morph.value,.24,.87);
   c.material.opacity=reveal;
   c.visible=$('photoToggle').checked&&reveal>.01&&love===0&&(!browsing||front||leaving);
   c.material.color.setScalar(browsing||c===armed||c===hover?1:.83+.16*Math.tanh(c.position.z));
